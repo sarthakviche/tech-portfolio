@@ -1,25 +1,10 @@
 import { useEffect } from 'react';
-import { Link, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Lenis from 'lenis';
-import { person, projects } from './content/site.js';
-import Visual from './Visual.jsx';
+import { more, person, projects, roles } from './content/site.js';
+import Visual, { Demo, Media } from './Visual.jsx';
 
-const ease = [0.22, 1, 0.36, 1];
-
-function Reveal({ children, delay = 0, className = '' }) {
-  return (
-    <motion.div
-      className={`rv ${className}`}
-      initial={{ opacity: 0, y: 28 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-8% 0px' }}
-      transition={{ duration: 0.9, delay, ease }}
-    >
-      {children}
-    </motion.div>
-  );
-}
+const bySlug = (slug) => projects.find((p) => p.slug === slug);
 
 // Entrance animations are CSS so the name and titles never depend on JS timing.
 function Rise({ text, delay = 0 }) {
@@ -30,22 +15,33 @@ function Rise({ text, delay = 0 }) {
   );
 }
 
-function LoadIn({ children, delay = 0, className = '' }) {
-  return <div className={`load-in ${className}`} style={{ animationDelay: `${delay}s` }}>{children}</div>;
+function Arrow({ down = false }) {
+  return (
+    <span className="arrow" aria-hidden="true">
+      <svg viewBox="0 0 16 16" width="14" height="14" style={down ? { transform: 'rotate(90deg)' } : undefined}>
+        <path d="M2.5 8h10M8.5 3.8 12.7 8l-4.2 4.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+}
+
+// Links to homepage sections keep the chosen role in the URL.
+function useSection() {
+  const { pathname, search } = useLocation();
+  return (hash) => ({ pathname: '/', search: pathname === '/' ? search : '', hash });
 }
 
 function Nav() {
+  const to = useSection();
   return (
     <header className="nav">
-      <Link to="/" className="brand" aria-label="Sarthak Viche, home">
-        Sarthak Viche
-      </Link>
-      <nav aria-label="Main">
-        <Link to="/#work">Work</Link>
-        <Link to="/#about">About</Link>
-        <a href={person.resume} target="_blank" rel="noreferrer">Resume</a>
-        <Link to="/#contact" className="pill">Get in touch</Link>
+      <nav className="nav-pill nav-links" aria-label="Main">
+        <Link to="/">Home</Link>
+        <Link to={to('#work')}>Work</Link>
+        <Link to={to('#about')}>About</Link>
+        <a href={person.resume} target="_blank" rel="noreferrer" className="nav-resume">Resume</a>
       </nav>
+      <a href="#contact" className="btn small">Get in touch <Arrow /></a>
     </header>
   );
 }
@@ -53,68 +49,152 @@ function Nav() {
 function Hero() {
   return (
     <section className="hero">
-      <img className="hero-photo" src="/photos/reading.webp" alt="Sarthak Viche reading a travel magazine in an armchair beside a brass lamp" width="840" height="1050" />
-      <h1 className="hero-name">
-        <Rise text="Sarthak" delay={0.1} />
-        <Rise text="Viche" delay={0.22} />
-      </h1>
-      <div className="hero-foot">
-        <LoadIn delay={0.6}>
-          <p className="hero-intro">{person.intro}</p>
-        </LoadIn>
-        <LoadIn delay={0.72} className="hero-meta">
-          <p className="mono">{person.role}<br />VIT Pune, India</p>
-          <Link to="/#work" className="btn">View work ↓</Link>
-        </LoadIn>
+      <div className="hero-copy">
+        <p className="hero-role">{person.role}</p>
+        <h1>
+          <Rise text="Sarthak" delay={0.05} />{' '}
+          <Rise text="Viche" delay={0.15} />
+        </h1>
+        <p className="hero-intro">{person.intro}</p>
+        <div className="actions">
+          <Link to={`/?role=${roles[0].id}#work`} className="btn">I’m a recruiter <Arrow down /></Link>
+          <Link to="/#work" className="btn ghost">I’m just browsing <Arrow down /></Link>
+        </div>
+        <p className="hero-status">{person.status}.</p>
       </div>
+      <img className="hero-photo" src="/photos/reading.webp" alt="Sarthak Viche reading a travel magazine in an armchair beside a brass lamp" width="840" height="1050" />
     </section>
   );
 }
 
-function Statement() {
+function useRole() {
+  const { search, hash } = useLocation();
+  const navigate = useNavigate();
+  const id = new URLSearchParams(search).get('role');
+  const role = roles.find((r) => r.id === id);
+  // Keeping the hash means choosing a role never moves the page.
+  const choose = (next) => navigate({ search: next ? `?role=${next}` : '', hash }, { replace: true });
+  return [role, choose];
+}
+
+// Only recruiters see this: one quiet line to switch the role the work is picked for.
+function RolePicker({ role, choose }) {
   return (
-    <section className="statement">
-      <p>{person.statement.split(' ').map((w, i) => <span className="word" key={i}>{w} </span>)}</p>
+    <div className="roles" role="group" aria-label="Role you are hiring for">
+      <span>Hiring for</span>
+      {roles.map((r) => (
+        <button key={r.id} type="button" aria-pressed={role.id === r.id} onClick={() => choose(r.id)}>{r.label}</button>
+      ))}
+      <button type="button" className="roles-all" onClick={() => choose(null)}>Show everything</button>
+    </div>
+  );
+}
+
+function Title({ project: p }) {
+  if (p.logoFull) return <img className="logo-full" src={p.logoFull.src} alt={p.logoFull.alt} />;
+  if (p.logo) return <span className="logo"><img src={p.logo.mark} alt="" /><img src={p.logo.word} alt={p.logo.alt} /></span>;
+  if (p.logoMark) return <span className="logo"><img src={p.logoMark} alt="" />{p.name}</span>;
+  return p.name;
+}
+
+function Card({ project: p, role }) {
+  const live = p.links.find((l) => !l.label.startsWith('Source'));
+  return (
+    <article className={`card card-${p.slug}`} style={{ background: p.color, color: p.ink }}>
+      <div className="card-copy">
+        <div>
+          <h3><Title project={p} /></h3>
+          <p className="card-space">{p.space}</p>
+        </div>
+        <p className="card-line">{p.line}</p>
+        <div>
+          <p className="card-proof">
+            <strong>{role ? 'Why it’s relevant' : 'What it does'}</strong>
+            {role ? p.proof[role.id] : p.does}
+          </p>
+          <div className="actions">
+            <Link to={`/work/${p.slug}`} className="btn small ink" aria-label={`Know more about ${p.name}`}>Know more <Arrow /></Link>
+            {live && <a href={live.url} target="_blank" rel="noreferrer" className="text-link">{live.label}</a>}
+          </div>
+        </div>
+      </div>
+      <Visual project={p} />
+    </article>
+  );
+}
+
+function Work({ role, choose }) {
+  const list = role ? role.order.slice(0, 3).map(bySlug) : projects;
+  return (
+    <section id="work" className="work">
+      <div className="head">
+        <h2>Selected <em>work</em></h2>
+        <p>{role ? role.body : 'Switch a card to “Try the logic” to test the rule behind it.'}</p>
+      </div>
+      {role && <RolePicker role={role} choose={choose} />}
+      <div className="deck">
+        {list.map((p) => <Card key={p.slug} project={p} role={role} />)}
+      </div>
+      <h3 className="more-title">Also <em>built</em></h3>
+      <ul className="more">
+        {more.map((m) => (
+          <li key={m.name}>
+            <a href={m.url} target="_blank" rel="noreferrer">
+              <span className="more-img"><img src={m.image} alt="" loading="lazy" /></span>
+              <span className="more-field">{m.field}</span>
+              <strong>{m.name}</strong>
+              <span>{m.line}</span>
+              <small>{m.stack}</small>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function About() {
+  return (
+    <section id="about" className="paper">
+      <p className="statement">{person.statement.split(' ').map((w, i) => <span className="word" key={i}>{w} </span>)}</p>
+      <div className="about">
+        <figure>
+          <img src="/photos/presenting.webp" alt="Sarthak Viche presenting a slide on KPI strategy at VIT Pune" width="960" height="1280" loading="lazy" />
+          <figcaption>Presenting at VIT Pune</figcaption>
+        </figure>
+        <div>
+          <h2>Behind <em>the work</em></h2>
+          {person.about.map((t) => <p key={t}>{t}</p>)}
+          <h3>Tools I reach for</h3>
+          <p className="stack">{person.stack.join(', ')}</p>
+        </div>
+      </div>
     </section>
   );
 }
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
 
-// One scroll handler for the homepage. Everything is measured fresh on each frame,
-// and content is never hidden by it: it only moves, scales and dims what is already visible.
+// Words darken as you read; pinned cards ease back as the next one covers them.
+// Content is always visible without this: it only dims and scales.
 function useHomeScroll() {
   useEffect(() => {
-    const words = [...document.querySelectorAll('.word')];
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      words.forEach((w) => { w.style.opacity = 1; });
-      return undefined;
-    }
-    const stages = [...document.querySelectorAll('.stage')];
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     const statement = document.querySelector('.statement');
+    const words = [...statement.children];
+    const deck = document.querySelector('.deck');
     let queued = false;
     const run = () => {
       queued = false;
       const vh = window.innerHeight;
       const r = statement.getBoundingClientRect();
-      const p = clamp((vh * 0.8 - r.top) / (r.height + vh * 0.2)) * words.length;
-      words.forEach((w, i) => { w.style.opacity = 0.14 + 0.86 * clamp(p - i); });
-      stages.forEach((s, i) => {
-        const top = s.getBoundingClientRect().top;
-        const fill = s.querySelector('.stage-fill');
-        if (s.dataset.circle !== undefined) {
-          // Grows from the centre, finishes while pinned, then the clip is removed entirely.
-          const t = clamp((0.25 * vh - top) / (1.05 * vh));
-          const eased = t * t * (3 - 2 * t);
-          const radius = eased * Math.hypot(window.innerWidth, vh) * 0.52;
-          fill.style.clipPath = t >= 1 ? 'none' : `circle(${radius}px at 50% 50%)`;
-          s.style.setProperty('--enter', 1);
-        } else {
-          s.style.setProperty('--enter', clamp(1 - top / vh));
-        }
-        // Stays pinned for its extra height, then recedes as the next panel arrives.
-        const hold = s.offsetHeight - 2 * vh;
-        s.style.setProperty('--exit', i < stages.length - 1 ? clamp((-top - hold) / vh) : 0);
+      const p = clamp((vh * 0.85 - r.top) / (r.height + vh * 0.3)) * words.length;
+      words.forEach((w, i) => { w.style.opacity = 0.2 + 0.8 * clamp(p - i); });
+      const cards = [...deck.children];
+      const tops = cards.map((c) => c.getBoundingClientRect().top);
+      cards.forEach((c, i) => {
+        const pinned = getComputedStyle(c).position === 'sticky' && i < cards.length - 1;
+        c.style.setProperty('--back', pinned ? clamp(1 - (tops[i + 1] - tops[i]) / c.offsetHeight) : 0);
       });
     };
     const queue = () => {
@@ -130,82 +210,14 @@ function useHomeScroll() {
   }, []);
 }
 
-function Overview({ project: p }) {
-  return (
-    <div className="overview">
-      {p.logo && (
-        <p className="overview-logo">
-          <img src={p.logo.mark} alt="" /><img src={p.logo.word} alt={p.logo.alt} />
-        </p>
-      )}
-      <dl>
-        <div><dt>Space</dt><dd>{p.space}</dd></div>
-        <div><dt>Built for</dt><dd>{p.audience}</dd></div>
-        <div><dt>The problem</dt><dd>{p.solves}</dd></div>
-        <div><dt>What it does</dt><dd>{p.does}</dd></div>
-      </dl>
-    </div>
-  );
-}
-
-function Stage({ project, index }) {
-  return (
-    <section className="stage" style={{ zIndex: index + 1 }} data-circle={project.slug === 'munim' ? '' : undefined}>
-      <div className="stage-pin">
-        <div className="stage-fill" style={{ background: project.color, color: project.ink }}>
-          <Link to={`/work/${project.slug}`} className="stage-inner">
-            <div className="stage-copy">
-              <p className="mono">Project {project.frame}</p>
-              <h3 className={project.logoFull ? 'has-logo' : ''}>
-                {project.logoFull ? <img src={project.logoFull.src} alt={project.logoFull.alt} /> : project.name}
-              </h3>
-              <p className="stage-line">{project.line}</p>
-              <span className="stage-cta">View project →</span>
-            </div>
-            <div className="stage-visual">
-              <Overview project={project} />
-            </div>
-          </Link>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function Home() {
+  const [role, choose] = useRole();
   useHomeScroll();
   return (
     <>
       <Hero />
-      <Statement />
-      <section id="work" className="work-head">
-        <Reveal>
-          <h2>Selected work<i className="period" aria-hidden="true" /></h2>
-          <p>Three projects where AI does the reading and something more accountable does the deciding.</p>
-        </Reveal>
-      </section>
-      {projects.map((p, i) => <Stage key={p.slug} project={p} index={i} />)}
-      <section id="about" className="about">
-        <div>
-          <Reveal><h2>About</h2></Reveal>
-          <Reveal delay={0.1}>
-            <figure className="about-photo">
-              <img src="/photos/presenting.webp" alt="Sarthak Viche presenting a slide on KPI strategy at VIT Pune" width="960" height="1280" loading="lazy" />
-              <figcaption className="mono">Presenting at VIT Pune</figcaption>
-            </figure>
-          </Reveal>
-        </div>
-        <div>
-          {person.about.map((t, i) => <Reveal key={i} delay={i * 0.08}><p>{t}</p></Reveal>)}
-        </div>
-      </section>
-      <div className="marquee" aria-label={`Tools: ${person.stack.join(', ')}`}>
-        <div>
-          {[0, 1].map((k) => (
-            <span key={k} aria-hidden={k === 1}>{person.stack.map((s) => <span key={s}>{s}<b> / </b></span>)}</span>
-          ))}
-        </div>
-      </div>
+      <Work role={role} choose={choose} />
+      <About />
     </>
   );
 }
@@ -213,54 +225,59 @@ function Home() {
 function Missing() {
   return (
     <section className="missing">
-      <h1>Page not found.</h1>
-      <Link to="/" className="btn">Back home</Link>
+      <h1>Page <em>not found</em></h1>
+      <Link to="/" className="btn">Back home <Arrow /></Link>
     </section>
   );
 }
 
 function Case() {
   const { slug } = useParams();
-  const i = projects.findIndex((p) => p.slug === slug);
-  const p = projects[i];
+  const p = bySlug(slug);
   if (!p) return <Missing />;
-  const next = projects[(i + 1) % projects.length];
+  const next = projects[(projects.indexOf(p) + 1) % projects.length];
   return (
-    <article>
+    <article className={`case case-${p.slug}`}>
       <header className="case-hero" style={{ background: p.color, color: p.ink }}>
-        {p.logo && <p className="case-logo"><img src={p.logo.mark} alt="" /><img src={p.logo.word} alt={p.logo.alt} /></p>}
-        <p className="mono">Project {p.frame} · {p.space}</p>
-        <h1><Rise text={p.name} delay={0.05} /></h1>
-        <LoadIn delay={0.25}><p className="case-line">{p.line}</p></LoadIn>
+        <p className="card-space">{p.space}</p>
+        <h1><Rise text={p.name} /></h1>
+        <p className="case-line">{p.line}</p>
+        <div className="actions">
+          {p.links.map((l, i) => (
+            <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className={i ? 'text-link' : 'btn small ink'}>{l.label}{i ? null : <> <Arrow /></>}</a>
+          ))}
+        </div>
+        {p.media && <Media media={p.media} />}
       </header>
-      <div className="case-visual" style={{ background: p.color }}><LoadIn delay={0.35}><Visual slug={p.slug} /></LoadIn></div>
-      <section className="case-body">
-        <Reveal><p className="case-summary">{p.summary}</p></Reveal>
+      <div className="case-body">
+        <p className="case-summary">{p.summary}</p>
         <dl className="facts">
-          <div><dt>Role</dt><dd>{p.role}</dd></div>
+          <div><dt>My role</dt><dd>{p.role}</dd></div>
           <div><dt>Status</dt><dd>{p.status}</dd></div>
-          <div><dt>Stack</dt><dd>{p.stack.join(', ')}</dd></div>
-          {p.links.map((l) => (
-            <div key={l.url}><dt>Link</dt><dd><a href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a></dd></div>
+          <div><dt>Built with</dt><dd>{p.stack.join(', ')}</dd></div>
+        </dl>
+        <section className="split">
+          <div>
+            <h2>The <em>problem</em></h2>
+            <p className="case-text">{p.problem}</p>
+          </div>
+          <Demo slug={p.slug} />
+        </section>
+        <h2>How it’s <em>built</em></h2>
+        <ul className="decisions">
+          {p.approach.map((a) => <li key={a.title}><h3>{a.title}</h3><p>{a.body}</p></li>)}
+        </ul>
+        <h2>What it shows, <em>by role</em></h2>
+        <dl className="facts proof">
+          {roles.map((r) => (
+            <div key={r.id}><dt><Link to={`/?role=${r.id}#work`}>{r.label}</Link></dt><dd>{p.proof[r.id]}</dd></div>
           ))}
         </dl>
-        <Reveal><h2>The problem</h2><p className="case-text">{p.problem}</p></Reveal>
-        <h2>How it’s built</h2>
-        <ol className="decisions">
-          {p.approach.map((a, n) => (
-            <li key={a.title}>
-              <Reveal>
-                <span className="mono">{String(n + 1).padStart(2, '0')}</span>
-                <h3>{a.title}</h3>
-                <p>{a.body}</p>
-              </Reveal>
-            </li>
-          ))}
-        </ol>
-      </section>
+      </div>
       <Link to={`/work/${next.slug}`} className="next" style={{ background: next.color, color: next.ink }}>
-        <span className="mono">Next project</span>
-        <strong>{next.name} →</strong>
+        <span>Next project</span>
+        <strong>{next.name}</strong>
+        <span>{next.line}</span>
       </Link>
     </article>
   );
@@ -269,28 +286,30 @@ function Case() {
 function Footer() {
   return (
     <footer id="contact" className="contact">
-      <Reveal><h2>Got a system that can’t afford to be wrong?</h2></Reveal>
-      <Reveal delay={0.1}>
-        <motion.a href={`mailto:${person.email}`} className="circle" whileHover={{ scale: 1.08 }} transition={{ type: 'spring', stiffness: 260, damping: 20 }}>
-          Get in touch
-        </motion.a>
-      </Reveal>
-      <p className="contact-mail"><a href={`mailto:${person.email}`}>{person.email}</a></p>
-      <p className="contact-links">
-        <a href={person.linkedin} target="_blank" rel="noreferrer">LinkedIn ↗</a>
-        <a href={person.github} target="_blank" rel="noreferrer">GitHub ↗</a>
-        <a href={person.instagram} target="_blank" rel="noreferrer">Instagram ↗</a>
-        <a href={person.resume} target="_blank" rel="noreferrer">Resume ↗</a>
-      </p>
-      <div className="base mono">
-        <span>© 2026 {person.name} · {person.location}</span>
-        <a href="/llms.txt">AI agents: start at /llms.txt</a>
+      <h2>Got a system that can’t afford to be <em>wrong?</em></h2>
+      <div className="actions">
+        <a href={`mailto:${person.email}`} className="btn">{person.email} <Arrow /></a>
+        <a href={person.resume} target="_blank" rel="noreferrer" className="btn ghost">Resume <Arrow /></a>
+      </div>
+      <div className="base">
+        <span>© 2026 {person.name}, {person.location}</span>
+        <span className="base-links">
+          <a href={person.linkedin} target="_blank" rel="noreferrer">LinkedIn</a>
+          <a href={person.github} target="_blank" rel="noreferrer">GitHub</a>
+          <a href={person.instagram} target="_blank" rel="noreferrer">Instagram</a>
+          <a href="/llms.txt">For AI agents</a>
+        </span>
       </div>
     </footer>
   );
 }
 
 const lenisRef = { current: null };
+
+function scrollToEl(el) {
+  if (lenisRef.current) lenisRef.current.scrollTo(el);
+  else el.scrollIntoView();
+}
 
 function useSmoothScroll() {
   const { pathname, hash } = useLocation();
@@ -310,22 +329,35 @@ function useSmoothScroll() {
   }, []);
   useEffect(() => {
     const target = hash ? document.querySelector(hash) : null;
-    if (lenisRef.current) {
-      if (target) lenisRef.current.scrollTo(target, { offset: -60 });
-      else lenisRef.current.scrollTo(0, { immediate: true });
-    } else if (target) target.scrollIntoView();
+    if (target) scrollToEl(target);
+    else if (lenisRef.current) lenisRef.current.scrollTo(0, { immediate: true });
     else window.scrollTo(0, 0);
     const p = projects.find((x) => pathname === `/work/${x.slug}`);
     document.title = p ? `${p.name}: ${p.line} | ${person.name}` : `${person.name} | ${person.role}`;
   }, [pathname, hash]);
 }
 
+// A link to the section already in the URL changes nothing in the router, so scroll by hand.
+function rescroll(e) {
+  const a = e.target.closest('a[href*="#"]');
+  if (!a) return;
+  const url = new URL(a.href);
+  const here = window.location;
+  const inPage = a.getAttribute('href').startsWith('#');
+  if (url.pathname !== here.pathname || (!inPage && url.hash !== here.hash)) return;
+  const target = document.querySelector(url.hash);
+  if (!target) return;
+  if (inPage) e.preventDefault();
+  scrollToEl(target);
+}
+
 export default function App() {
   useSmoothScroll();
   return (
-    <>
+    <div onClickCapture={rescroll}>
+      <a href="#main" className="skip">Skip to content</a>
       <Nav />
-      <main>
+      <main id="main">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/work/:slug" element={<Case />} />
@@ -333,6 +365,6 @@ export default function App() {
         </Routes>
       </main>
       <Footer />
-    </>
+    </div>
   );
 }
