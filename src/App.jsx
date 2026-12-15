@@ -81,7 +81,7 @@ function useRole() {
 function RolePicker({ role, choose }) {
   return (
     <div className="roles" role="group" aria-label="Role you are hiring for">
-      <span>Hiring for</span>
+      <p aria-live="polite">You’re seeing projects tailored for <strong>{role.roles}</strong>.</p>
       {roles.map((r) => (
         <button key={r.id} type="button" aria-pressed={role.id === r.id} onClick={() => choose(r.id)}>{r.label}</button>
       ))}
@@ -109,7 +109,7 @@ function Card({ project: p, role }) {
         <p className="card-line">{p.line}</p>
         <div>
           <p className="card-proof">
-            <strong>{role ? 'Why it’s relevant' : 'What it does'}</strong>
+            <strong>{role ? `Picked for ${role.roles}` : 'What it does'}</strong>
             {role ? p.proof[role.id] : p.does}
           </p>
           <div className="actions">
@@ -247,7 +247,7 @@ function Case() {
             <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className={i ? 'text-link' : 'btn small ink'}>{l.label}{i ? null : <> <Arrow /></>}</a>
           ))}
         </div>
-        {p.media && <Media media={p.media} />}
+        {p.media && <Media media={p.media} slug={p.slug} />}
       </header>
       <div className="case-body">
         <p className="case-summary">{p.summary}</p>

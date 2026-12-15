@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import Player from './Player.jsx';
 
 // Small working models of each project's real rule. Sample data only, labelled as such.
 const inr = (n, d = 0) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
@@ -151,10 +152,13 @@ export function Demo({ slug }) {
   return <D />;
 }
 
-// The film only downloads and plays while it is on screen, and never for reduced motion.
-function Film({ media }) {
+// The silent film only downloads and plays while it is on screen, and never for reduced motion.
+// Sound is always the visitor's choice: it opens the player.
+function Film({ media, slug }) {
   const ref = useRef(null);
   const [on, setOn] = useState(false);
+  const [open, setOpen] = useState(false);
+  const resume = useRef(false);
   useEffect(() => {
     const v = ref.current;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
@@ -166,19 +170,32 @@ function Film({ media }) {
     return () => io.disconnect();
   }, []);
   const toggle = () => (ref.current.paused ? ref.current.play().catch(() => {}) : ref.current.pause());
+  const watch = () => {
+    resume.current = !ref.current.paused;
+    ref.current.pause();
+    setOpen(true);
+  };
+  const close = () => {
+    setOpen(false);
+    if (resume.current) ref.current.play().catch(() => {});
+  };
   return (
     <>
       <video ref={ref} src={media.video} poster={media.src} muted loop playsInline preload="none" aria-label={media.alt}
-        onPlay={() => setOn(true)} onPause={() => setOn(false)} />
-      <button type="button" className="film-btn" onClick={toggle}>{on ? 'Pause film' : 'Play film'}</button>
+        onPlay={() => setOn(true)} onPause={() => setOn(false)} onClick={watch} />
+      <div className="film-btns">
+        <button type="button" onClick={toggle}>{on ? 'Pause' : 'Play'}</button>
+        <button type="button" className="film-sound" onClick={watch}>Watch with sound</button>
+      </div>
+      {open && <Player slug={slug} onClose={close} />}
     </>
   );
 }
 
-export function Media({ media }) {
+export function Media({ media, slug }) {
   return (
     <div className="media" style={{ aspectRatio: `${media.w}/${media.h}` }}>
-      {media.video ? <Film media={media} /> : <img src={media.src} alt={media.alt} width={media.w} height={media.h} loading="lazy" />}
+      {media.video ? <Film media={media} slug={slug} /> : <img src={media.src} alt={media.alt} width={media.w} height={media.h} loading="lazy" />}
     </div>
   );
 }
@@ -189,7 +206,7 @@ export default function Visual({ project }) {
   return (
     <div className="visual">
       <div className="visual-view">
-        {view === 'see' ? <Media media={project.media} /> : <Demo slug={project.slug} />}
+        {view === 'see' ? <Media media={project.media} slug={project.slug} /> : <Demo slug={project.slug} />}
       </div>
       <Segment label={`${project.name} view`} value={view} onChange={setView} options={[['see', 'See it'], ['try', 'Try the logic']]} />
     </div>
