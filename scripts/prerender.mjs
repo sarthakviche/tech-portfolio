@@ -15,7 +15,7 @@ const { render } = await import(pathToFileURL(resolve('dist-ssr/entry-server.js'
 const tpl = readFileSync('dist/index.html', 'utf8')
 
 const page = (url, title, desc, file) => {
-  const head = `<title>${esc(title)}</title><meta name="description" content="${esc(desc)}"/><link rel="canonical" href="${SITE}${url}"/><meta property="og:title" content="${esc(title)}"/><meta property="og:description" content="${esc(desc)}"/><script type="application/ld+json">${JSON.stringify(profile).replace(/</g, '\\u003c')}</script>`
+  const head = `<title>${esc(title)}</title><meta name="description" content="${esc(desc)}"/><link rel="canonical" href="${SITE}${url}"/><meta property="og:title" content="${esc(title)}"/><meta property="og:description" content="${esc(desc)}"/><meta property="og:type" content="website"/><meta property="og:url" content="${SITE}${url}"/><meta property="og:image" content="${SITE}/og.jpg"/><meta property="og:image:width" content="1200"/><meta property="og:image:height" content="630"/><meta property="og:image:alt" content="${esc(`${me.name}, ${me.role}`)}"/><meta name="twitter:card" content="summary_large_image"/><script type="application/ld+json">${JSON.stringify(profile).replace(/</g, '\\u003c')}</script>`
   out(file, tpl.replace('<!--head-->', () => head).replace('<!--app-->', () => render(url)))
 }
 page('/', `${me.name} | ${me.role}`, `${me.intro} ${me.status}.`, 'index.html')
